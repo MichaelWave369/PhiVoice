@@ -31,7 +31,18 @@ jobs:
         run: |
           node tests/browser-smoke.mjs
           google-chrome --headless --no-sandbox --disable-gpu --disable-background-networking --no-first-run --virtual-time-budget=5000 --dump-dom "file://$PWD/dist/smoke.html" > /tmp/phivoice-dom.html
-          grep -q 'data-smoke="pass"' /tmp/phivoice-dom.html
+          if ! grep -q 'data-smoke="pass"' /tmp/phivoice-dom.html; then
+            echo 'Browser smoke failed; document state follows:'
+            grep -oE 'data-(ready|smoke|smoke-error)="[^"]*"|<p id="boot"[^>]*>[^<]*' /tmp/phivoice-dom.html || true
+            exit 1
+          fi
+      - name: Browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phivoice-browser-failure
+          path: /tmp/phivoice-dom.html
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: PhiVoice-offline-preview
