@@ -2,6 +2,8 @@ import {readFile,writeFile} from 'node:fs/promises';
 const url=new URL('../dist/PhiVoice.html',import.meta.url);
 const html=await readFile(url,'utf8');
 const mock=`<script>
+window.addEventListener('error',event=>{document.documentElement.dataset.smoke='fail';document.documentElement.dataset.smokeError=event.message||'Script error';});
+window.addEventListener('unhandledrejection',event=>{document.documentElement.dataset.smoke='fail';document.documentElement.dataset.smokeError=String(event.reason);});
 const localVoice={voiceURI:'local',name:'Local test voice',lang:'en-US',localService:true};
 const remoteVoice={voiceURI:'remote',name:'Remote test voice',lang:'en-US',localService:false};
 let testVoices=[remoteVoice,localVoice],testSpoken=[],testCancelled=0;
@@ -78,6 +80,7 @@ function runSmoke(){
   check(by('board').children.length===12,'core board stable');
   by('delete-profile').click();check(testStorage.size===0,'delete saved copy');
   check(by('personal-board').children.length===2,'delete does not reset active board');
+  check(document.documentElement.dataset.smoke!=='fail','Earlier browser error: '+document.documentElement.dataset.smokeError);
   document.documentElement.dataset.smoke='pass';
  }catch(e){document.documentElement.dataset.smoke='fail';document.documentElement.dataset.smokeError=String(e);document.body.append(String(e));}
 }
