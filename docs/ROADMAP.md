@@ -1,6 +1,6 @@
 # Nine development stages
-- [ ] 01 / Foundation: Rust core, starter board, reversible composition, consent boundary, CI. Merge only after review.
-- [ ] 02 / First interface: semantic controls, stable vocabulary layout, text display, explicit speech and stop controls, no silent speech.
+- [x] 01 / Foundation: Rust core, starter board, reversible composition, consent boundary, CI. Merged in PR #1; main CI successful.
+- [ ] 02 / First interface: semantic controls, stable vocabulary layout, text display, explicit speech preview and stop controls, no silent speech. R0.2 implements a text-only preview; browser CI and review required.
 - [ ] 03 / Offline audio: native speech adapters, voice availability, failure feedback, no network fallback without informed opt-in.
 - [ ] 04 / Personal vocabulary: editable boards, accessible export/import, privacy-preserving persistence and migration.
 - [ ] 05 / Access methods: keyboard, switch scanning, dwell and eye-gaze integration; test hardware rather than claiming support.

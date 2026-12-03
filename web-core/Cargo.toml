@@ -1,0 +1,12 @@
+[package]
+name = "phivoice-web"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+phivoice = { path = ".." }

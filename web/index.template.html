@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>PhiVoice | Every voice matters</title>
+<style>
+:root{color-scheme:dark;background:#101a20;color:#f5f8fa;font:18px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}main{max-width:1000px;margin:auto;padding:clamp(12px,3vw,32px)}
+h1{margin:0;color:#b0f0dc;font-size:2rem}h2{font-size:1.2rem;margin:1rem 0 .4rem}p{margin:.4rem 0}
+textarea,button{font:inherit;color:inherit}textarea{width:100%;min-height:124px;background:#202e38;border:2px solid #95b6c4;border-radius:12px;padding:14px;resize:vertical}
+button{background:#263b48;border:2px solid #8aa5b3;border-radius:12px;min-height:56px;padding:10px 14px;font-weight:650;cursor:pointer}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:4px solid #ffdc76;outline-offset:3px}
+button:disabled{opacity:.5;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.primary{background:#b0f0dc;color:#10271f;border-color:#b0f0dc}
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px}
+.board button{min-height:84px;overflow-wrap:anywhere}.large .board button{min-height:120px;font-size:1.35rem}
+.contrast{background:#000;color:#fff}.contrast button,.contrast textarea{background:#000;color:#fff;border-color:#fff}
+.contrast h1{color:#fff}#preview{font-size:clamp(1.5rem,5vw,3rem);white-space:pre-wrap;overflow-wrap:anywhere;background:#202e38;border:2px solid #b0f0dc;border-radius:12px;padding:16px}
+.contrast #preview{background:#000;color:#fff}#status{min-height:1.5em;color:inherit}
+label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{width:24px;height:24px;vertical-align:middle}
+[hidden]{display:none!important}footer{margin-top:24px;font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Φ PhiVoice</h1><p>Every voice matters. Speech is not a service.</p></header>
+<p id="boot" role="status">Loading local Rust engine…</p>
+<section aria-label="Communication" id="app" hidden>
+<label for="message">Your message</label>
+<textarea id="message" dir="auto" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-describedby="hint"></textarea>
+<p id="hint">Type your own message or choose phrases. Nothing speaks automatically. This release is text-only.</p>
+<div class="actions">
+<button id="show" class="primary" type="button">Show message</button>
+<button id="speak" type="button">Speak (text preview)</button>
+<button id="stop" type="button" disabled>Stop preview</button>
+<button id="undo" type="button">Undo</button>
+<button id="clear" type="button">Clear</button>
+</div>
+<div id="preview" role="region" aria-label="Message display" dir="auto" hidden></div>
+<p id="status" role="status" aria-atomic="true"></p>
+<h2>Quick communication</h2>
+<div class="board" id="board" role="group" aria-label="Starter vocabulary"></div>
+<h2>Display preferences</h2>
+<label><input type="checkbox" id="large"> Larger phrase buttons</label>
+<label><input type="checkbox" id="contrast"> High contrast</label>
+</section>
+<footer>R0.2 experimental preview • No account, ads, or app-level network requests. No conversation storage. Not an emergency alert system or a clinically validated AAC device.</footer>
+</main>
+<script>
+'use strict';
+/* PHIVOICE_WASM */
+const el = id => document.getElementById(id);
+const decoder = new TextDecoder('utf-8', {fatal:true});
+const encoder = new TextEncoder();
+async function start() {
+  const bytes = Uint8Array.from(atob(WASM_BASE64), c => c.charCodeAt(0));
+  const {instance} = await WebAssembly.instantiate(bytes);
+  const w = instance.exports;
+  const message = el('message');
+  const status = value => {el('status').textContent=value;};
+  const read = n => decoder.decode(Uint8Array.from({length:n}, (_,i)=>w.output_byte(i)));
+  const sync = () => {message.value=read(w.read_message());};
+  function stop() {
+    el('preview').hidden=true;
+    el('preview').textContent='';
+    el('stop').disabled=true;
+  }
+  function display(text) {
+    if (!text.trim()) {stop();status('Enter a message first.');return;}
+    el('preview').textContent=text;
+    el('preview').hidden=false;
+    el('stop').disabled=false;
+  }
+  message.addEventListener('input',()=>{
+    const data=encoder.encode(message.value);
+    w.input_reset();
+    for (const byte of data) {if (!w.input_push(byte)) break;}
+    const accepted=w.replace_message();
+    stop();
+    if (!accepted) {sync();status('Message unchanged: input limit exceeded.');}
+    else status('');
+  });
+  for(let i=0;i<w.phrase_count();i++){
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=read(w.read_phrase(i));
+    button.addEventListener('click',()=>{
+      if(w.append_phrase(i)){sync();stop();status('Phrase added.');}
+      else status('Message unchanged: input limit exceeded.');
+    });
+    el('board').append(button);
+  }
+  el('show').addEventListener('click',()=>{display(read(w.read_message()));});
+  el('speak').addEventListener('click',()=>{
+    const text=read(w.speech_snapshot());
+    display(text);
+    if(text.trim()) status('Text preview only. Audio is not implemented in R0.2.');
+  });
+  el('stop').addEventListener('click',()=>{stop();status('Preview stopped.');el('show').focus();});
+  el('undo').addEventListener('click',()=>{
+    const changed=w.undo_message();sync();stop();status(changed?'Last edit undone.':'Nothing to undo.');
+  });
+  el('clear').addEventListener('click',()=>{w.clear_message();sync();stop();status('Message cleared. Undo is available.');});
+  for(const id of ['large','contrast']) el(id).addEventListener('change',()=>document.body.classList.toggle(id,el(id).checked));
+  sync();
+  el('boot').hidden=true;
+  el('app').hidden=false;
+  document.documentElement.dataset.ready='true';
+  document.dispatchEvent(new Event('phivoice-ready'));
+}
+start().catch(()=>{el('boot').textContent='Local engine could not start. Try a current WebAssembly-capable browser. No message was sent.';});
+</script>
+</body>
+</html>

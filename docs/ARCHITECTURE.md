@@ -6,3 +6,5 @@ Future adapters: platform-local text-to-speech (with text display fallback), acc
 Text limits currently count UTF-8 bytes, not graphemes; messages are never truncated or silently corrected. Phrase insertion adds a space when neither boundary is whitespace. The composer keeps up to 32 previous states in process memory for undo; clearing the visible composition is not secure erasure. No history is saved to disk by this core. The starter board is deliberately small and English-only, not a validated language system.
 
 Test strategy: deterministic Rust unit tests on Linux, Windows and macOS; future real-device witnesses for speech, screen readers, switches, eye gaze, offline behavior and multilingual usability. Engage AAC users before selecting a stable vocabulary layout or declaring release readiness.
+
+R0.2 adds a separate dependency-free WASM adapter and a standalone HTML packaging step; see [WEB.md](WEB.md). Audio remains deferred to R0.3. The core's original API and tests are unchanged.

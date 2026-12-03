@@ -1,0 +1,35 @@
+name: Offline board
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Rust WASM target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add --toolchain stable wasm32-unknown-unknown
+      - name: Build local engine
+        run: cargo +stable build --manifest-path web-core/Cargo.toml --locked --release --target wasm32-unknown-unknown
+      - name: WASM boundary tests
+        run: node tests/web-core.mjs
+      - name: Package standalone file
+        run: node scripts/build-web.mjs
+      - name: Headless local-file browser smoke
+        run: |
+          node tests/browser-smoke.mjs
+          google-chrome --headless --no-sandbox --disable-gpu --disable-background-networking --no-first-run --virtual-time-budget=5000 --dump-dom "file://$PWD/dist/smoke.html" > /tmp/phivoice-dom.html
+          grep -q 'data-smoke="pass"' /tmp/phivoice-dom.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhiVoice-offline-preview
+          path: dist/PhiVoice.html
+          if-no-files-found: error
