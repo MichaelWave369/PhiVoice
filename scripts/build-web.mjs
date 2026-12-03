@@ -9,7 +9,10 @@ if(template.split(speechMarker).length!==2) throw new Error('Invalid speech mark
 const profile=await readFile(new URL('../web/profile.js',import.meta.url),'utf8');
 const profileMarker='/* PHIVOICE_PROFILE */';
 if(template.split(profileMarker).length!==2) throw new Error('Invalid profile marker');
-const html=template.replace(profileMarker,()=>profile).replace(speechMarker,()=>speech).replace(marker,'const WASM_BASE64 = '+JSON.stringify(wasm.toString('base64'))+';');
+const scan=await readFile(new URL('../web/scan.js',import.meta.url),'utf8');
+const scanMarker='/* PHIVOICE_SCAN */';
+if(template.split(scanMarker).length!==2) throw new Error('Invalid scan marker');
+const html=template.replace(scanMarker,()=>scan).replace(profileMarker,()=>profile).replace(speechMarker,()=>speech).replace(marker,'const WASM_BASE64 = '+JSON.stringify(wasm.toString('base64'))+';');
 await mkdir(new URL('../dist/',import.meta.url),{recursive:true});
 await writeFile(new URL('../dist/PhiVoice.html',import.meta.url),html);
 console.log('Built dist/PhiVoice.html ('+Buffer.byteLength(html)+' bytes)');

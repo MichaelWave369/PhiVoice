@@ -8,6 +8,10 @@ const localVoice={voiceURI:'local',name:'Local test voice',lang:'en-US',localSer
 const remoteVoice={voiceURI:'remote',name:'Remote test voice',lang:'en-US',localService:false};
 let testVoices=[remoteVoice,localVoice],testSpoken=[],testCancelled=0;
 let testStorage=new Map(),storageCalls=0;
+let scanTestTimer=null;
+const scanTestSchedule=(fn,ms)=>{scanTestTimer=fn;return 1;};
+const scanTestCancel=()=>{scanTestTimer=null;};
+function scanTestTick(){if(!scanTestTimer)throw Error('No scan timer');const fn=scanTestTimer;scanTestTimer=null;fn();}
 const testProfileStorage={setItem(k,v){storageCalls++;testStorage.set(k,v);},getItem(k){storageCalls++;return testStorage.get(k)??null;},removeItem(k){storageCalls++;testStorage.delete(k);}};
 const testSynth=new EventTarget();
 testSynth.getVoices=()=>testVoices;
@@ -80,6 +84,36 @@ function runSmoke(){
   check(by('board').children.length===12,'core board stable');
   by('delete-profile').click();check(testStorage.size===0,'delete saved copy');
   check(by('personal-board').children.length===2,'delete does not reset active board');
+  check(by('scan-select').disabled,'scan off by default');
+  by('scan-speed').value='5000';
+  by('scan-start').click();
+  check(!by('scan-select').disabled&&document.activeElement===by('scan-select'),'scan starts with dedicated focus');
+  check(by('scan-exit').classList.contains('scan-target'),'first target exit');
+  by('scan-select').dispatchEvent(new KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}));
+  check(by('scan-select').disabled,'single switch can exit');
+  by('scan-start').click();
+  by('message').focus();
+  check(by('scan-select').disabled,'focus leaves scanner');
+  by('scan-start').click();
+  by('scan-select').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',repeat:true,bubbles:true,cancelable:true}));
+  check(!by('scan-select').disabled,'repeat ignored');
+  by('scan-select').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  check(by('scan-select').disabled,'escape exits');
+  check(testSpoken.length===2,'scan start and stop never speak');
+  by('clear').click();
+  by('scan-start').click();
+  let attempts=0;
+  while(!buttons[1].classList.contains('scan-target')&&attempts++<80)scanTestTick();
+  check(buttons[1].classList.contains('scan-target'),'scan reaches No');
+  check(by('message').value===''&&testSpoken.length===2,'highlight alone does nothing');
+  by('scan-select').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  check(by('message').value==='No','explicit switch phrase selection');
+  by('scan-select').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',repeat:true,bubbles:true,cancelable:true}));
+  check(by('message').value==='No','held switch does not duplicate');
+  by('scan-select').dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',bubbles:true,cancelable:true}));
+  check(testSpoken.length===2,'selected phrase does not speak');
+  by('scan-exit').click();
+  check(scanTestTimer===null,'stop cancels timer');
   check(document.documentElement.dataset.smoke!=='fail','Earlier browser error: '+document.documentElement.dataset.smokeError);
   document.documentElement.dataset.smoke='pass';
  }catch(e){document.documentElement.dataset.smoke='fail';document.documentElement.dataset.smokeError=String(e);document.body.append(String(e));}
@@ -89,5 +123,8 @@ else document.addEventListener('phivoice-ready',runSmoke,{once:true});
 </script>`;
 const anchor='const store=createProfileStore(()=>globalThis.localStorage);';
 if(html.split(anchor).length!==2)throw new Error('Missing profile storage injection seam');
-const instrumented=html.replace(anchor,'const store=createProfileStore(()=>testProfileStorage);');
+const scanAnchor='schedule:(fn,ms)=>setTimeout(fn,ms),\n    cancel:id=>clearTimeout(id),';
+if(html.split(scanAnchor).length!==2)throw new Error('Missing scan scheduler injection seam');
+const instrumented=html.replace(anchor,'const store=createProfileStore(()=>testProfileStorage);')
+  .replace(scanAnchor,'schedule:scanTestSchedule, cancel:scanTestCancel,');
 await writeFile(new URL('../dist/smoke.html',import.meta.url),instrumented.replace('<script>',()=>mock+'<script>').replace('</body>',()=>harness+'</body>'));

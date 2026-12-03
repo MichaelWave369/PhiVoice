@@ -1,4 +1,4 @@
-# Portable interface (R0.4)
+# Portable interface (R0.5)
 Build with stable Rust, the wasm32-unknown-unknown target and Node 22:
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -13,3 +13,5 @@ The Rust core remains the single owner of composition, undo, limits and starter 
 Speak explicitly requests a browser-reported local voice selected by the user; Stop requests cancellation and closes the text display on success. Show message never requests speech. Actual audible offline operation is not yet independently witnessed; see [SPEECH.md](SPEECH.md). Keep an existing AAC method available. Undo retains prior messages in memory; clearing is not secure erasure. The fixed starter board and UI are English-only; the separate personal board accepts Unicode phrases. See [PROFILE.md](PROFILE.md) for privacy, limits and portability. Browser smoke covers scripted interactions, not human access evaluation. CI uploads the standalone preview for inspection; it is not a clinical release.
 
 Browser CI uses a fresh Chromium profile and the DevTools protocol to wait up to 60 seconds of wall-clock time for both the app-ready and smoke-pass markers. The local-file page must actually finish every existing assertion; timeout, boot error, browser exception or missing markers fail the job. Set CHROME_BIN to a local Chromium executable to reproduce with Node 22. The runner uses a loopback-only browser debugging connection in the test environment, not a runtime dependency of PhiVoice. Failure output includes the last observed state and a DOM capture when available.
+
+R0.5 adds optional visual single-switch scanning with a dedicated keyboard selection control. See [ACCESS.md](ACCESS.md). No scanning preferences are stored in schema 1.

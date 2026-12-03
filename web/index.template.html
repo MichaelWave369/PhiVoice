@@ -20,7 +20,7 @@ button:disabled{opacity:.5;cursor:default}.actions{display:flex;flex-wrap:wrap;g
 .contrast h1{color:#fff}#preview{font-size:clamp(1.5rem,5vw,3rem);white-space:pre-wrap;overflow-wrap:anywhere;background:#202e38;border:2px solid #b0f0dc;border-radius:12px;padding:16px}
 .contrast #preview{background:#000;color:#fff}#status{min-height:1.5em;color:inherit}
 label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{width:24px;height:24px;vertical-align:middle}
-[hidden]{display:none!important}footer{margin-top:24px;font-size:.85rem}
+[hidden]{display:none!important}#scan-panel{border:2px solid #8aa5b3;border-radius:12px;padding:12px;margin:12px 0;background:#101a20}#scan-panel.running{position:sticky;top:0;z-index:3;box-shadow:0 3px 12px #0008}.contrast #scan-panel{background:#000;border-color:#fff}.scan-target{outline:5px dashed #ffdc76!important;outline-offset:3px!important}#scan-current{font-weight:700;overflow-wrap:anywhere}footer{margin-top:24px;font-size:.85rem}
 </style>
 </head>
 <body>
@@ -28,6 +28,24 @@ label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{widt
 <header><h1>Φ PhiVoice</h1><p>Every voice matters. Speech is not a service.</p></header>
 <p id="boot" role="status">Loading local Rust engine…</p>
 <section aria-label="Communication" id="app" hidden>
+<section id="scan-panel" aria-labelledby="scan-title">
+<h2 id="scan-title">Single-switch access (experimental)</h2>
+<p id="scan-help">Start scanning, then press Space or Enter on the Select button to activate the highlighted choice. Escape, Tab away, or Stop scanning exits scanning. Choose a slower speed if needed. Scanning never speaks by itself.</p>
+<label for="scan-speed">Time per choice</label>
+<select id="scan-speed">
+<option value="500">0.5 seconds</option><option value="750">0.75 seconds</option>
+<option value="1000">1 second</option><option value="1500" selected>1.5 seconds</option>
+<option value="2000">2 seconds</option><option value="3000">3 seconds</option>
+<option value="4000">4 seconds</option><option value="5000">5 seconds</option>
+</select>
+<div class="actions">
+<button id="scan-start" type="button">Start scanning</button>
+<button id="scan-select" type="button" aria-describedby="scan-current" disabled>Select highlighted</button>
+<button id="scan-exit" type="button" disabled>Stop scanning</button>
+</div>
+<p id="scan-current">Scanning off.</p>
+<p id="scan-status" role="status" aria-atomic="true"></p>
+</section>
 <label for="message">Your message</label>
 <textarea id="message" dir="auto" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-describedby="hint"></textarea>
 <p id="hint">Type your own message or choose phrases. Nothing speaks automatically. Select a voice reported as local by your browser, or show your message as text.</p>
@@ -86,13 +104,14 @@ label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{widt
 </details>
 <p id="profile-status" role="status" aria-atomic="true"></p>
 </section>
-<footer>R0.4 experimental preview • No account, ads, or app-level network requests. No conversation history storage by the app. Not an emergency alert system or a clinically validated AAC device.</footer>
+<footer>R0.5 experimental preview • No account, ads, or app-level network requests. No conversation history storage by the app. Not an emergency alert system or a clinically validated AAC device.</footer>
 </main>
 <script>
 'use strict';
 /* PHIVOICE_WASM */
 /* PHIVOICE_SPEECH */
 /* PHIVOICE_PROFILE */
+/* PHIVOICE_SCAN */
 const el = id => document.getElementById(id);
 const decoder = new TextDecoder('utf-8', {fatal:true});
 const encoder = new TextEncoder();
@@ -181,6 +200,7 @@ async function start() {
     else status('Message unchanged: input limit exceeded.');
   }
   function renderProfile(index=-1) {
+    scanner.stop();
     el('personal-board').replaceChildren();
     edit.replaceChildren();
     profile.phrases.forEach((phrase,i)=>{
@@ -249,8 +269,66 @@ async function start() {
     applyProfile(parseProfile(el('profile-transfer').value));profileStatus('Profile applied. Current message unchanged. Save explicitly to keep it.');
   }));
   el('clear-transfer').addEventListener('click',()=>{el('profile-transfer').value='';profileStatus('Transfer text cleared. Other copies remain.');});
+  const scanSelect=el('scan-select');
+  const scanExit=el('scan-exit');
+  const scanStart=el('scan-start');
+  let highlighted=null, heldKey=null;
+  const scanStatus=text=>{el('scan-status').textContent=text;};
+  const scanner=createScanner({
+    targets:()=>[scanExit,el('stop'),el('show'),el('speak'),el('undo'),el('clear'),
+      ...el('board').querySelectorAll('button'),...el('personal-board').querySelectorAll('button')]
+      .filter(button=>button.isConnected&&!button.disabled&&!button.hidden),
+    highlight:button=>{
+      highlighted?.classList.remove('scan-target');
+      highlighted=button;
+      if(button){button.classList.add('scan-target');el('scan-current').textContent='Highlighted: '+button.textContent;}
+      else el('scan-current').textContent='Scanning off.';
+    },
+    activate:button=>button.click(),
+    schedule:(fn,ms)=>setTimeout(fn,ms),
+    cancel:id=>clearTimeout(id),
+    onStop:()=>{
+      heldKey=null;
+      scanStart.disabled=false;scanSelect.disabled=true;scanExit.disabled=true;
+      el('scan-speed').disabled=false;el('scan-panel').classList.remove('running');
+      scanStatus('Scanning stopped.');
+    }
+  });
+  scanStart.addEventListener('keydown',event=>{if(event.repeat&&(event.key==='Enter'||event.key===' '))event.preventDefault();});
+  scanStart.addEventListener('click',()=>{
+    const ms=Number(el('scan-speed').value);
+    if(!SCAN_INTERVALS.includes(ms))return;
+    if(scanner.isRunning())scanner.stop();
+    scanExit.disabled=false;scanSelect.disabled=false;el('scan-speed').disabled=true;
+    el('scan-panel').classList.add('running');
+    if(scanner.start(ms)){
+      scanSelect.focus();
+      scanStart.disabled=true;
+      scanStatus('Scanning started. Select the highlighted choice.');
+    }else{
+      scanStart.disabled=false;scanSelect.disabled=true;scanExit.disabled=true;
+      el('scan-speed').disabled=false;el('scan-panel').classList.remove('running');
+    }
+  });
+  scanExit.addEventListener('click',()=>{scanner.stop();scanStart.focus();});
+  scanSelect.addEventListener('click',()=>scanner.select());
+  scanSelect.addEventListener('keydown',event=>{
+    if(!scanner.isRunning())return;
+    if(event.key==='Escape'){event.preventDefault();scanner.stop();scanStart.focus();return;}
+    if(event.key!==' '&&event.key!=='Enter')return;
+    event.preventDefault();
+    if(event.repeat||heldKey!==null||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing)return;
+    heldKey=event.key;
+    scanner.select();
+  });
+  scanSelect.addEventListener('keyup',event=>{
+    if(event.key===' '||event.key==='Enter'){event.preventDefault();if(heldKey===event.key)heldKey=null;}
+  });
+  scanSelect.addEventListener('blur',()=>scanner.stop());
+  window.addEventListener('blur',()=>scanner.stop());
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner.stop();});
+  window.addEventListener('pagehide',()=>{scanner.stop();speech.stop();});
   renderProfile();
-  window.addEventListener('pagehide',()=>speech.stop());
   sync();
   el('boot').hidden=true;
   el('app').hidden=false;
