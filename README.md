@@ -1,0 +1,19 @@
+# PhiVoice
+**Every voice matters. Communication is a right, not a subscription.**
+
+PhiVoice is a free, open-source, offline-first augmentative and alternative communication (AAC) project from PHI369 Labs. It supports human expression, including refusal, humor, questions, social connection and self-directed communication.
+
+## R0.1: Rust foundation
+This is an experimental, dependency-free Rust communication core and terminal preview, not a finished AAC device. No speech synthesis, clinical evaluation, switch access or graphical interface is included yet.
+
+```sh
+cargo test --locked
+cargo run --locked
+```
+
+Type a line to replace the composition, or use /help for commands. /speak displays the exact text that a future speech adapter would receive; it does not generate audio. No data is transmitted or saved by the preview. The program is not an emergency alerting system.
+
+Read [the charter](docs/CHARTER.md), [architecture](docs/ARCHITECTURE.md), and [roadmap](docs/ROADMAP.md). We welcome feedback from AAC users, including people who communicate using AAC, and accessibility practitioners. Do not post private communication or clinical records in public issues.
+
+## License and access
+MIT, as established in LICENSE. The project commits to providing its official core and communication features at no charge, without ads, telemetry or mandatory accounts. The MIT license permits third-party commercial redistribution; the charter is a commitment of this project, not an additional legal restriction on downstream recipients.

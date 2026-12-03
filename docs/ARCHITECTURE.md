@@ -1,0 +1,8 @@
+# Architecture
+The Rust library is independent of UI, storage, speech, network and AI. It contains a bounded, reversible message composer and a starter vocabulary. The terminal adapter is a development tool. A speech request is an immutable copy of the composed text returned only by an explicit call; it is not a speech driver, a security token or evidence of consent outside the calling UI.
+
+Future adapters: platform-local text-to-speech (with text display fallback), accessible web UI via WebAssembly, native UI, local vocabulary storage with explicit export/import, and switch/eye-gaze access. Do not add network services to the core. Persistent preferences must not silently persist conversations. Local speech availability depends on installed voices and platform behavior; verify offline operation before claiming it.
+
+Text limits currently count UTF-8 bytes, not graphemes; messages are never truncated or silently corrected. Phrase insertion adds a space when neither boundary is whitespace. The composer keeps up to 32 previous states in process memory for undo; clearing the visible composition is not secure erasure. No history is saved to disk by this core. The starter board is deliberately small and English-only, not a validated language system.
+
+Test strategy: deterministic Rust unit tests on Linux, Windows and macOS; future real-device witnesses for speech, screen readers, switches, eye gaze, offline behavior and multilingual usability. Engage AAC users before selecting a stable vocabulary layout or declaring release readiness.
