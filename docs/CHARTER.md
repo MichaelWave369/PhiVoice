@@ -1,4 +1,7 @@
 # Operation Every Voice: project charter
+
+**Speech should not be SaaS.** Communication must never depend on a paid account or remote authorization.
+
 1. Free access: official communication features and releases are free, without subscriptions or feature paywalls.
 2. Open source: source, build instructions and tests remain publicly available under the repository license.
 3. Offline first: basic communication must not require a connection, account, remote service or SI.

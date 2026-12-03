@@ -1,10 +1,13 @@
 # PhiVoice
-**Every voice matters. Communication is a right, not a subscription.**
+**Speech should not be SaaS. Every voice matters. Communication is a right, not a subscription.**
 
 PhiVoice is a free, open-source, offline-first augmentative and alternative communication (AAC) project from PHI369 Labs. It supports human expression, including refusal, humor, questions, social connection and self-directed communication.
 
+## R0.2: Portable graphical preview
+The graphical board runs the Rust core in WebAssembly within a self-contained HTML file. Build instructions and limitations: [offline board](docs/WEB.md). Speech is text preview only; native audio, switch access and clinical validation are not implemented. Obtain the experimental HTML artifact from a successful Offline board workflow or build it locally.
+
 ## R0.1: Rust foundation
-This is an experimental, dependency-free Rust communication core and terminal preview, not a finished AAC device. No speech synthesis, clinical evaluation, switch access or graphical interface is included yet.
+The dependency-free core and terminal preview remain available:
 
 ```sh
 cargo test --locked
