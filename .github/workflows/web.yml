@@ -21,6 +21,8 @@ jobs:
         run: cargo +stable build --manifest-path web-core/Cargo.toml --locked --release --target wasm32-unknown-unknown
       - name: WASM boundary tests
         run: node tests/web-core.mjs
+      - name: Local speech policy tests (mock)
+        run: node tests/speech.mjs
       - name: Package standalone file
         run: node scripts/build-web.mjs
       - name: Headless local-file browser smoke
