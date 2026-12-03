@@ -48,6 +48,20 @@ pub extern "C" fn replace_message() -> u32 {
         }
     })
 }
+// Append arbitrary user-chosen vocabulary through the same bounded UTF-8 transaction.
+#[no_mangle]
+pub extern "C" fn append_custom_phrase() -> u32 {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let bytes = std::mem::take(&mut s.input);
+        let invalid = std::mem::replace(&mut s.invalid, false);
+        if invalid { return 0; }
+        match std::str::from_utf8(&bytes) {
+            Ok(text) => s.composer.append_phrase(text).is_ok() as u32,
+            Err(_) => 0,
+        }
+    })
+}
 #[no_mangle]
 pub extern "C" fn phrase_count() -> u32 {
     CORE_PHRASES.len() as u32

@@ -9,7 +9,7 @@
 :root{color-scheme:dark;background:#101a20;color:#f5f8fa;font:18px/1.5 system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0}main{max-width:1000px;margin:auto;padding:clamp(12px,3vw,32px)}
 h1{margin:0;color:#b0f0dc;font-size:2rem}h2{font-size:1.2rem;margin:1rem 0 .4rem}p{margin:.4rem 0}
-textarea,button,select{font:inherit;color:inherit}select{max-width:100%;min-height:56px;background:#263b48;border:2px solid #8aa5b3;border-radius:12px;padding:8px}.contrast select{background:#000;color:#fff;border-color:#fff}textarea{width:100%;min-height:124px;background:#202e38;border:2px solid #95b6c4;border-radius:12px;padding:14px;resize:vertical}
+textarea,button,select,input{font:inherit;color:inherit}input[type=text]{width:100%;min-height:56px;background:#202e38;border:2px solid #95b6c4;border-radius:12px;padding:10px}.contrast input[type=text]{background:#000;color:#fff;border-color:#fff}details{margin:16px 0}summary{cursor:pointer;padding:12px 0;font-weight:650}summary:focus-visible{outline:4px solid #ffdc76}#profile-transfer{min-height:140px}select{max-width:100%;min-height:56px;background:#263b48;border:2px solid #8aa5b3;border-radius:12px;padding:8px}.contrast select{background:#000;color:#fff;border-color:#fff}textarea{width:100%;min-height:124px;background:#202e38;border:2px solid #95b6c4;border-radius:12px;padding:14px;resize:vertical}
 button{background:#263b48;border:2px solid #8aa5b3;border-radius:12px;min-height:56px;padding:10px 14px;font-weight:650;cursor:pointer}
 button:focus-visible,textarea:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid #ffdc76;outline-offset:3px}
 button:disabled{opacity:.5;cursor:default}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
@@ -45,16 +45,54 @@ label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{widt
 <p id="status" role="status" aria-atomic="true"></p>
 <h2>Quick communication</h2>
 <div class="board" id="board" role="group" aria-label="Starter vocabulary"></div>
+<h2>My words</h2>
+<div class="board" id="personal-board" role="group" aria-label="Personal vocabulary"></div>
+<p id="personal-empty">No personal phrases yet. Add your own below.</p>
+<details id="personal-editor">
+<summary>Manage my vocabulary</summary>
+<label for="new-phrase">New personal phrase (up to 256 UTF-8 bytes)</label>
+<input type="text" id="new-phrase" dir="auto" autocomplete="off" spellcheck="false" maxlength="256">
+<div class="actions"><button id="add-personal" type="button">Add phrase</button></div>
+<label for="edit-phrase">Choose phrase to edit or reorder</label>
+<select id="edit-phrase"></select>
+<label for="replacement">Replacement phrase</label>
+<input type="text" id="replacement" dir="auto" maxlength="256" autocomplete="off" spellcheck="false">
+<div class="actions">
+<button id="replace-personal" type="button">Replace phrase</button>
+<button id="move-earlier" type="button">Move earlier</button>
+<button id="move-later" type="button">Move later</button>
+<button id="remove-personal" type="button">Remove phrase</button>
+</div>
+</details>
 <h2>Display preferences</h2>
 <label><input type="checkbox" id="large"> Larger phrase buttons</label>
 <label><input type="checkbox" id="contrast"> High contrast</label>
+<details id="profile-tools">
+<summary>Save, load or transfer my profile</summary>
+<p>Only personal phrases and display settings are saved, never your current message, undo history or voice choice. Saved phrases and exported JSON are readable by others with access to this device or file. Browser storage may be unavailable for local files. Nothing loads or saves automatically.</p>
+<div class="actions">
+<button id="save-profile" type="button">Save on this device</button>
+<button id="load-profile" type="button">Load saved profile</button>
+<button id="delete-profile" type="button">Delete saved copy</button>
+</div>
+<label for="profile-transfer">Portable profile JSON (copy to a file or paste a backup)</label>
+<textarea id="profile-transfer" autocomplete="off" spellcheck="false"></textarea>
+<div class="actions">
+<button id="export-profile" type="button">Export profile to text</button>
+<button id="import-profile" type="button">Apply imported profile</button>
+<button id="clear-transfer" type="button">Clear transfer text</button>
+</div>
+<p>Loading or importing replaces the current personal board and display settings, not your composed message. Save explicitly to keep changes.</p>
+</details>
+<p id="profile-status" role="status" aria-atomic="true"></p>
 </section>
-<footer>R0.3 experimental preview • No account, ads, or app-level network requests. No conversation storage. Not an emergency alert system or a clinically validated AAC device.</footer>
+<footer>R0.4 experimental preview • No account, ads, or app-level network requests. No conversation history storage by the app. Not an emergency alert system or a clinically validated AAC device.</footer>
 </main>
 <script>
 'use strict';
 /* PHIVOICE_WASM */
 /* PHIVOICE_SPEECH */
+/* PHIVOICE_PROFILE */
 const el = id => document.getElementById(id);
 const decoder = new TextDecoder('utf-8', {fatal:true});
 const encoder = new TextEncoder();
@@ -124,7 +162,94 @@ async function start() {
     const changed=w.undo_message();sync();if(stop())status(changed?'Last edit undone.':'Nothing to undo.');
   });
   el('clear').addEventListener('click',()=>{w.clear_message();sync();if(stop())status('Message cleared. Undo is available.');});
-  for(const id of ['large','contrast']) el(id).addEventListener('change',()=>document.body.classList.toggle(id,el(id).checked));
+  let profile=emptyProfile();
+  const store=createProfileStore(()=>globalThis.localStorage);
+  const profileStatus=text=>{el('profile-status').textContent=text;};
+  const edit=el('edit-phrase');
+  function refreshEditor(index) {
+    const valid=Number.isInteger(index)&&index>=0&&index<profile.phrases.length;
+    edit.selectedIndex=valid?index:-1;
+    el('replacement').value=valid?profile.phrases[index]:'';
+    for(const id of ['replace-personal','remove-personal'])el(id).disabled=!valid;
+    el('move-earlier').disabled=!valid||index===0;
+    el('move-later').disabled=!valid||index===profile.phrases.length-1;
+  }
+  function appendPersonal(phrase) {
+    w.input_reset();
+    for(const byte of encoder.encode(phrase)){if(!w.input_push(byte))break;}
+    if(w.append_custom_phrase()){sync();if(stop())status('Phrase added.');}
+    else status('Message unchanged: input limit exceeded.');
+  }
+  function renderProfile(index=-1) {
+    el('personal-board').replaceChildren();
+    edit.replaceChildren();
+    profile.phrases.forEach((phrase,i)=>{
+      const button=document.createElement('button');
+      button.type='button';button.dir='auto';button.textContent=phrase;
+      button.addEventListener('click',()=>appendPersonal(phrase));
+      el('personal-board').append(button);
+      edit.add(new Option(phrase,String(i)));
+    });
+    el('personal-empty').hidden=profile.phrases.length>0;
+    el('add-personal').disabled=profile.phrases.length>=PROFILE_MAX_PHRASES;
+    refreshEditor(index);
+    for(const id of ['large','contrast']){
+      el(id).checked=profile.display[id];
+      document.body.classList.toggle(id,profile.display[id]);
+    }
+  }
+  function applyProfile(candidate,index=-1) {
+    profile=validateProfile(candidate);
+    renderProfile(index);
+  }
+  function attempt(action) {
+    try{action();}catch{profileStatus('Action failed or profile is invalid. Current vocabulary is unchanged if validation failed.');}
+  }
+  function changePhrases(phrases,index,text){
+    applyProfile({...profile,phrases},index);
+    profileStatus(text+' Save explicitly to keep this change.');
+  }
+  el('add-personal').addEventListener('click',()=>attempt(()=>{
+    const phrase=el('new-phrase').value.trim();
+    changePhrases([...profile.phrases,phrase],profile.phrases.length,'Phrase added.');
+    el('new-phrase').value='';el('new-phrase').focus();
+  }));
+  edit.addEventListener('change',()=>refreshEditor(edit.selectedIndex));
+  el('replace-personal').addEventListener('click',()=>attempt(()=>{
+    const index=edit.selectedIndex;if(index<0)return;
+    const phrases=[...profile.phrases];phrases[index]=el('replacement').value.trim();
+    changePhrases(phrases,index,'Phrase replaced.');
+  }));
+  for(const [id,delta] of [['move-earlier',-1],['move-later',1]])el(id).addEventListener('click',()=>attempt(()=>{
+    const i=edit.selectedIndex,j=i+delta;if(i<0||j<0||j>=profile.phrases.length)return;
+    const phrases=[...profile.phrases];[phrases[i],phrases[j]]=[phrases[j],phrases[i]];
+    changePhrases(phrases,j,'Phrase moved.');
+    if(el(id).disabled)edit.focus();
+  }));
+  el('remove-personal').addEventListener('click',()=>attempt(()=>{
+    const i=edit.selectedIndex;if(i<0)return;
+    const phrases=profile.phrases.filter((_,index)=>index!==i);
+    changePhrases(phrases,Math.min(i,phrases.length-1),'Phrase removed.');
+    edit.focus();
+  }));
+  for(const id of ['large','contrast']) el(id).addEventListener('change',()=>{
+    profile.display[id]=el(id).checked;
+    document.body.classList.toggle(id,el(id).checked);
+  });
+  el('save-profile').addEventListener('click',()=>attempt(()=>{store.save(profile);profileStatus('Profile saved on this device.');}));
+  el('load-profile').addEventListener('click',()=>attempt(()=>{
+    const saved=store.load();if(!saved){profileStatus('No saved profile found.');return;}
+    applyProfile(saved);profileStatus('Saved profile loaded. Current message unchanged.');
+  }));
+  el('delete-profile').addEventListener('click',()=>attempt(()=>{store.remove();profileStatus('Saved profile removed. Current board and external copies remain.');}));
+  el('export-profile').addEventListener('click',()=>attempt(()=>{
+    el('profile-transfer').value=encodeProfile(profile);profileStatus('Profile exported to text. Copy it to a file you control.');
+  }));
+  el('import-profile').addEventListener('click',()=>attempt(()=>{
+    applyProfile(parseProfile(el('profile-transfer').value));profileStatus('Profile applied. Current message unchanged. Save explicitly to keep it.');
+  }));
+  el('clear-transfer').addEventListener('click',()=>{el('profile-transfer').value='';profileStatus('Transfer text cleared. Other copies remain.');});
+  renderProfile();
   window.addEventListener('pagehide',()=>speech.stop());
   sync();
   el('boot').hidden=true;

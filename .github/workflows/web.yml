@@ -23,6 +23,8 @@ jobs:
         run: node tests/web-core.mjs
       - name: Local speech policy tests (mock)
         run: node tests/speech.mjs
+      - name: Personal profile contract tests
+        run: node tests/profile.mjs
       - name: Package standalone file
         run: node scripts/build-web.mjs
       - name: Headless local-file browser smoke
