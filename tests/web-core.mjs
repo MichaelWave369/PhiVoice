@@ -43,3 +43,19 @@ assert.equal(message().length,8192);
 assert.equal(replace('  '),1);
 assert.equal(w.speech_snapshot(),0);
 console.log('WASM boundary checks passed');
+
+w.clear_message();
+const appendCustom=text=>{
+ w.input_reset();
+ for(const b of new TextEncoder().encode(text)){if(!w.input_push(b))break;}
+ return w.append_custom_phrase();
+};
+assert.equal(appendCustom('My words 🌻'),1);
+assert.equal(appendCustom('你好'),1);
+assert.equal(message(),'My words 🌻 你好');
+assert.equal(appendCustom(' '),0);
+assert.equal(appendCustom('x'.repeat(8193)),0);
+w.input_reset();w.input_push(255);assert.equal(w.append_custom_phrase(),0);
+assert.equal(message(),'My words 🌻 你好');
+assert.equal(w.undo_message(),1);assert.equal(message(),'My words 🌻');
+console.log('Custom phrase boundary checks passed');

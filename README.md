@@ -3,8 +3,8 @@
 
 PhiVoice is a free, open-source, offline-first augmentative and alternative communication (AAC) project from PHI369 Labs. It supports human expression, including refusal, humor, questions, social connection and self-directed communication.
 
-## R0.3: Local speech adapter
-The graphical board runs the Rust core in WebAssembly within a self-contained HTML file. Build instructions and limitations: [offline board](docs/WEB.md). The browser adapter requests speech only through an explicitly selected voice reported as local; no automatic or remote fallback. Actual offline audio is device-dependent and not yet witnessed. Switch access and clinical validation remain pending. Obtain the experimental HTML artifact from a successful Offline board workflow or build it locally.
+## R0.4: Personal vocabulary and local speech
+The graphical board runs the Rust core in WebAssembly within a self-contained HTML file. Build instructions and limitations: [offline board](docs/WEB.md). The browser adapter requests speech only through an explicitly selected voice reported as local; no automatic or remote fallback. Actual offline audio is device-dependent and not yet witnessed. Switch access and clinical validation remain pending. Add, edit and reorder personal phrases, explicitly save or load a local profile, and export/import a versioned JSON backup. See [profile format and privacy](docs/PROFILE.md). Obtain the experimental HTML artifact from a successful Offline board workflow or build it locally.
 
 ## R0.1: Rust foundation
 The dependency-free core and terminal preview remain available:

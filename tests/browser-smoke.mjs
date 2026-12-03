@@ -5,6 +5,8 @@ const mock=`<script>
 const localVoice={voiceURI:'local',name:'Local test voice',lang:'en-US',localService:true};
 const remoteVoice={voiceURI:'remote',name:'Remote test voice',lang:'en-US',localService:false};
 let testVoices=[remoteVoice,localVoice],testSpoken=[],testCancelled=0;
+let testStorage=new Map(),storageCalls=0;
+const testProfileStorage={setItem(k,v){storageCalls++;testStorage.set(k,v);},getItem(k){storageCalls++;return testStorage.get(k)??null;},removeItem(k){storageCalls++;testStorage.delete(k);}};
 const testSynth=new EventTarget();
 testSynth.getVoices=()=>testVoices;
 testSynth.speak=u=>testSpoken.push(u);
@@ -13,7 +15,7 @@ Object.defineProperty(window,'speechSynthesis',{value:testSynth,configurable:tru
 Object.defineProperty(window,'SpeechSynthesisUtterance',{value:class{constructor(text){this.text=text;}},configurable:true});
 </script>`;
 const harness=`<script>
-document.addEventListener('phivoice-ready',()=>{
+function runSmoke(){
  const check=(ok,msg)=>{if(!ok)throw new Error(msg);};
  const by=id=>document.getElementById(id);
  try{
@@ -46,8 +48,43 @@ document.addEventListener('phivoice-ready',()=>{
   check(by('message').value==='你好 🌻','reject overflow');
   by('large').click();check(document.body.classList.contains('large'),'large');
   by('contrast').click();check(document.body.classList.contains('contrast'),'contrast');
+  check(storageCalls===0,'no automatic profile storage');
+  by('personal-editor').open=true;
+  by('profile-tools').open=true;
+  by('new-phrase').value='My words 🌻';by('add-personal').click();
+  by('new-phrase').value='Second';by('add-personal').click();
+  check(by('personal-board').children.length===2,'personal phrases');
+  by('edit-phrase').selectedIndex=1;by('edit-phrase').dispatchEvent(new Event('change'));
+  check(!by('move-earlier').disabled,'second phrase selected');
+  by('move-earlier').click();
+  check(by('personal-board').children[0].textContent==='Second','reorder');
+  by('edit-phrase').selectedIndex=0;by('edit-phrase').dispatchEvent(new Event('change'));
+  by('replacement').value='Changed';by('replace-personal').click();
+  check(by('personal-board').children[0].textContent==='Changed','replace');
+  by('personal-board').children[1].click();
+  check(by('message').value==='你好 🌻 My words 🌻','Rust personal composition');
+  check(testSpoken.length===2,'custom phrase never speaks');
+  by('save-profile').click();check(storageCalls===1,'explicit save');
+  by('export-profile').click();const exported=by('profile-transfer').value;
+  check(JSON.parse(exported).phrases.length===2,'export');
+  check(!Object.hasOwn(JSON.parse(exported),'message'),'no conversation export');
+  by('profile-transfer').value='{"schema":2}';by('import-profile').click();
+  check(by('personal-board').children.length===2,'invalid import atomic');
+  by('edit-phrase').selectedIndex=0;by('edit-phrase').dispatchEvent(new Event('change'));
+  by('remove-personal').click();check(by('personal-board').children.length===1,'remove');
+  by('load-profile').click();check(by('personal-board').children.length===2,'explicit load');
+  by('profile-transfer').value=exported;by('import-profile').click();
+  check(by('message').value==='你好 🌻 My words 🌻','import preserves message');
+  check(by('board').children.length===12,'core board stable');
+  by('delete-profile').click();check(testStorage.size===0,'delete saved copy');
+  check(by('personal-board').children.length===2,'delete does not reset active board');
   document.documentElement.dataset.smoke='pass';
- }catch(e){document.documentElement.dataset.smoke='fail';document.body.append(String(e));}
-});
+ }catch(e){document.documentElement.dataset.smoke='fail';document.documentElement.dataset.smokeError=String(e);document.body.append(String(e));}
+}
+if(document.documentElement.dataset.ready==='true')runSmoke();
+else document.addEventListener('phivoice-ready',runSmoke,{once:true});
 </script>`;
-await writeFile(new URL('../dist/smoke.html',import.meta.url),html.replace('<script>',mock+'<script>').replace('</body>',harness+'</body>'));
+const anchor='const store=createProfileStore(()=>globalThis.localStorage);';
+if(html.split(anchor).length!==2)throw new Error('Missing profile storage injection seam');
+const instrumented=html.replace(anchor,'const store=createProfileStore(()=>testProfileStorage);');
+await writeFile(new URL('../dist/smoke.html',import.meta.url),instrumented.replace('<script>',()=>mock+'<script>').replace('</body>',()=>harness+'</body>'));
