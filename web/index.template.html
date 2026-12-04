@@ -20,7 +20,7 @@ button:disabled{opacity:.5;cursor:default}.actions{display:flex;flex-wrap:wrap;g
 .contrast h1{color:#fff}#preview{font-size:clamp(1.5rem,5vw,3rem);white-space:pre-wrap;overflow-wrap:anywhere;background:#202e38;border:2px solid #b0f0dc;border-radius:12px;padding:16px}
 .contrast #preview{background:#000;color:#fff}#status{min-height:1.5em;color:inherit}
 label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{width:24px;height:24px;vertical-align:middle}
-[hidden]{display:none!important}#scan-panel{border:2px solid #8aa5b3;border-radius:12px;padding:12px;margin:12px 0;background:#101a20}#scan-panel.running{position:sticky;top:0;z-index:3;box-shadow:0 3px 12px #0008}.contrast #scan-panel{background:#000;border-color:#fff}.scan-target{outline:5px dashed #ffdc76!important;outline-offset:3px!important}#scan-current{font-weight:700;overflow-wrap:anywhere}footer{margin-top:24px;font-size:.85rem}
+[hidden]{display:none!important}#dwell-panel{border:2px solid #8aa5b3;border-radius:12px;padding:12px;margin:12px 0}.dwell-target{outline:5px solid #8cebd2!important;outline-offset:4px!important}.contrast .dwell-target{outline-color:#fff!important}.dwell-target::after{content:' • Holding';font-size:.8em;display:block}#scan-panel{border:2px solid #8aa5b3;border-radius:12px;padding:12px;margin:12px 0;background:#101a20}#scan-panel.running{position:sticky;top:0;z-index:3;box-shadow:0 3px 12px #0008}.contrast #scan-panel{background:#000;border-color:#fff}.scan-target{outline:5px dashed #ffdc76!important;outline-offset:3px!important}#scan-current{font-weight:700;overflow-wrap:anywhere}footer{margin-top:24px;font-size:.85rem}
 </style>
 </head>
 <body>
@@ -45,6 +45,14 @@ label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{widt
 </div>
 <p id="scan-current">Scanning off.</p>
 <p id="scan-status" role="status" aria-atomic="true"></p>
+</section>
+<section aria-labelledby="dwell-title" id="dwell-panel">
+<h2 id="dwell-title">Pointer dwell (experimental)</h2>
+<label><input type="checkbox" id="dwell-enabled" aria-describedby="dwell-help"> Enable dwell phrase selection</label>
+<label for="dwell-speed">Hold time</label>
+<select id="dwell-speed"><option value="750">0.75 seconds</option><option value="1000">1 second</option><option value="1500" selected>1.5 seconds</option><option value="2000">2 seconds</option><option value="2500">2.5 seconds</option><option value="3000">3 seconds</option><option value="4000">4 seconds</option><option value="5000">5 seconds</option></select>
+<p id="dwell-help">Move a mouse-like pointer onto a phrase and hold it there for the selected duration. Move away before the hold time to cancel. Dwell adds phrases only; Speak, Stop, Clear and settings still require their normal controls. Scanning and dwell cannot run together.</p>
+<p id="dwell-status" role="status" aria-atomic="true">Dwell off.</p>
 </section>
 <label for="message">Your message</label>
 <textarea id="message" dir="auto" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-describedby="hint"></textarea>
@@ -104,7 +112,7 @@ label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{widt
 </details>
 <p id="profile-status" role="status" aria-atomic="true"></p>
 </section>
-<footer>R0.5 experimental preview • No account, ads, or app-level network requests. No conversation history storage by the app. Not an emergency alert system or a clinically validated AAC device.</footer>
+<footer>R0.5.1 experimental preview • No account, ads, or app-level network requests. No conversation history storage by the app. Not an emergency alert system or a clinically validated AAC device.</footer>
 </main>
 <script>
 'use strict';
@@ -112,6 +120,7 @@ label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{widt
 /* PHIVOICE_SPEECH */
 /* PHIVOICE_PROFILE */
 /* PHIVOICE_SCAN */
+/* PHIVOICE_DWELL */
 const el = id => document.getElementById(id);
 const decoder = new TextDecoder('utf-8', {fatal:true});
 const encoder = new TextEncoder();
@@ -201,6 +210,7 @@ async function start() {
   }
   function renderProfile(index=-1) {
     scanner.stop();
+    dwell.reset();
     el('personal-board').replaceChildren();
     edit.replaceChildren();
     profile.phrases.forEach((phrase,i)=>{
@@ -296,6 +306,7 @@ async function start() {
   });
   scanStart.addEventListener('keydown',event=>{if(event.repeat&&(event.key==='Enter'||event.key===' '))event.preventDefault();});
   scanStart.addEventListener('click',()=>{
+    disableDwell();
     const ms=Number(el('scan-speed').value);
     if(!SCAN_INTERVALS.includes(ms))return;
     if(scanner.isRunning())scanner.stop();
@@ -327,7 +338,58 @@ async function start() {
   scanSelect.addEventListener('blur',()=>scanner.stop());
   window.addEventListener('blur',()=>scanner.stop());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner.stop();});
-  window.addEventListener('pagehide',()=>{scanner.stop();speech.stop();});
+  const dwellEnabled=el('dwell-enabled');
+  const dwellSpeed=el('dwell-speed');
+  let dwellTarget=null, point=null;
+  const dwellStatus=text=>{el('dwell-status').textContent=text;};
+  const phraseButton=target=>target instanceof Element?target.closest('#board button, #personal-board button'):null;
+  const dwellHit=(x,y)=>document.elementFromPoint(x,y);
+  const dwell=createDwell({
+    eligible:(button,id)=>!scanner.isRunning()&&!document.hidden&&button.isConnected&&!button.disabled&&
+      point?.id===id&&point.buttons===0&&phraseButton(dwellHit(point.x,point.y))===button,
+    highlight:button=>{
+      dwellTarget?.classList.remove('dwell-target');dwellTarget=button;
+      if(button){button.classList.add('dwell-target');dwellStatus('Hold to add: '+button.textContent);}
+      else if(dwellEnabled.checked)dwellStatus('Dwell ready. Move onto a phrase.');
+    },
+    activate:button=>{button.click();dwellStatus('Phrase selected. Move away before selecting it again.');},
+    schedule:(fn,ms)=>setTimeout(fn,ms),
+    cancel:id=>clearTimeout(id),
+  });
+  function disableDwell(){
+    dwellEnabled.checked=false;dwell.configure(false,1500);point=null;dwellStatus('Dwell off.');
+  }
+  function configureDwell(){
+    if(scanner.isRunning()){disableDwell();return;}
+    point=null;
+    dwell.configure(dwellEnabled.checked,Number(dwellSpeed.value));
+    dwellStatus(dwell.isEnabled()?'Dwell ready. Move onto a phrase.':'Dwell off.');
+  }
+  dwellEnabled.addEventListener('change',configureDwell);
+  dwellSpeed.addEventListener('change',configureDwell);
+  const hoverEvent=e=>(e.pointerType==='mouse'||e.pointerType==='pen')&&e.isPrimary&&e.buttons===0;
+  function rememberPoint(e){point={id:e.pointerId,x:e.clientX,y:e.clientY,buttons:e.buttons};}
+  document.addEventListener('pointerover',e=>{
+    if(!dwell.isEnabled()||!hoverEvent(e))return;
+    const button=phraseButton(e.target);
+    if(!button||phraseButton(e.relatedTarget)===button)return;
+    rememberPoint(e);dwell.enter(button,e.pointerId);
+  });
+  document.addEventListener('pointermove',e=>{
+    if(!dwell.isEnabled())return;
+    if(!hoverEvent(e)){dwell.reset();point=null;return;}
+    rememberPoint(e);
+  });
+  document.addEventListener('pointerout',e=>{
+    const button=phraseButton(e.target);
+    if(button&&phraseButton(e.relatedTarget)!==button)dwell.leave(button,e.pointerId);
+  });
+  for(const event of ['pointerdown','pointercancel','keydown','scroll'])document.addEventListener(event,()=>{dwell.reset();point=null;},true);
+  document.addEventListener('click',e=>{if(e.isTrusted){dwell.reset();point=null;}},true);
+  window.addEventListener('resize',()=>{dwell.reset();point=null;});
+  window.addEventListener('blur',disableDwell);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)disableDwell();});
+  window.addEventListener('pagehide',()=>{scanner.stop();disableDwell();speech.stop();});
   renderProfile();
   sync();
   el('boot').hidden=true;

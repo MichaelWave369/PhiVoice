@@ -12,7 +12,10 @@ if(template.split(profileMarker).length!==2) throw new Error('Invalid profile ma
 const scan=await readFile(new URL('../web/scan.js',import.meta.url),'utf8');
 const scanMarker='/* PHIVOICE_SCAN */';
 if(template.split(scanMarker).length!==2) throw new Error('Invalid scan marker');
-const html=template.replace(scanMarker,()=>scan).replace(profileMarker,()=>profile).replace(speechMarker,()=>speech).replace(marker,'const WASM_BASE64 = '+JSON.stringify(wasm.toString('base64'))+';');
+const dwell=await readFile(new URL('../web/dwell.js',import.meta.url),'utf8');
+const dwellMarker='/* PHIVOICE_DWELL */';
+if(template.split(dwellMarker).length!==2)throw new Error('Invalid dwell marker');
+const html=template.replace(dwellMarker,()=>dwell).replace(scanMarker,()=>scan).replace(profileMarker,()=>profile).replace(speechMarker,()=>speech).replace(marker,'const WASM_BASE64 = '+JSON.stringify(wasm.toString('base64'))+';');
 await mkdir(new URL('../dist/',import.meta.url),{recursive:true});
 await writeFile(new URL('../dist/PhiVoice.html',import.meta.url),html);
 console.log('Built dist/PhiVoice.html ('+Buffer.byteLength(html)+' bytes)');

@@ -9,6 +9,10 @@ const remoteVoice={voiceURI:'remote',name:'Remote test voice',lang:'en-US',local
 let testVoices=[remoteVoice,localVoice],testSpoken=[],testCancelled=0;
 let testStorage=new Map(),storageCalls=0;
 let scanTestTimer=null;
+let dwellTestTimer=null,dwellTestHit=null;
+const dwellTestSchedule=(fn,ms)=>{dwellTestTimer=fn;return 1;};
+const dwellTestCancel=()=>{dwellTestTimer=null;};
+function dwellTestTick(){if(!dwellTestTimer)throw Error('No dwell timer');const fn=dwellTestTimer;dwellTestTimer=null;fn();}
 const scanTestSchedule=(fn,ms)=>{scanTestTimer=fn;return 1;};
 const scanTestCancel=()=>{scanTestTimer=null;};
 function scanTestTick(){if(!scanTestTimer)throw Error('No scan timer');const fn=scanTestTimer;scanTestTimer=null;fn();}
@@ -114,6 +118,34 @@ function runSmoke(){
   check(testSpoken.length===2,'selected phrase does not speak');
   by('scan-exit').click();
   check(scanTestTimer===null,'stop cancels timer');
+  by('clear').click();
+  const hover=(target,type,relatedTarget=null)=>target.dispatchEvent(new PointerEvent(type,{pointerId:1,pointerType:'mouse',isPrimary:true,buttons:0,bubbles:true,relatedTarget}));
+  check(!by('dwell-enabled').checked,'dwell off by default');
+  dwellTestHit=buttons[0];hover(buttons[0],'pointerover');
+  check(dwellTestTimer===null,'disabled dwell inert');
+  by('dwell-enabled').click();
+  hover(buttons[0],'pointerover');
+  check(dwellTestTimer!==null&&buttons[0].classList.contains('dwell-target'),'dwell starts');
+  check(by('message').value==='','hover alone does not select');
+  hover(buttons[0],'pointerout');check(dwellTestTimer===null,'leave cancels');
+  hover(buttons[0],'pointerover');dwellTestTick();
+  check(by('message').value==='Yes','completed dwell adds phrase');
+  hover(buttons[0],'pointerover');check(dwellTestTimer===null,'no held repeat');
+  hover(buttons[0],'pointerout');dwellTestHit=buttons[1];hover(buttons[1],'pointerover');dwellTestTick();
+  check(by('message').value==='Yes No','second phrase');
+  dwellTestHit=by('speak');hover(by('speak'),'pointerover');
+  check(dwellTestTimer===null&&testSpoken.length===2,'dwell cannot speak');
+  hover(buttons[1],'pointerout');
+  const personal=by('personal-board').children[0];dwellTestHit=personal;hover(personal,'pointerover');dwellTestTick();
+  check(by('message').value==='Yes No Changed','personal dwell composition');
+  hover(personal,'pointerout');dwellTestHit=buttons[0];
+  buttons[0].dispatchEvent(new PointerEvent('pointerover',{pointerId:2,pointerType:'touch',isPrimary:true,bubbles:true}));
+  check(dwellTestTimer===null,'touch never arms dwell');
+  hover(buttons[0],'pointerover');dwellTestHit=buttons[1];dwellTestTick();
+  check(by('message').value==='Yes No Changed','hit test rejects moved target');
+  hover(buttons[0],'pointerout');dwellTestHit=buttons[0];hover(buttons[0],'pointerover');
+  by('scan-start').click();check(!by('dwell-enabled').checked&&dwellTestTimer===null,'scan disables dwell');
+  by('scan-exit').click();
   check(document.documentElement.dataset.smoke!=='fail','Earlier browser error: '+document.documentElement.dataset.smokeError);
   document.documentElement.dataset.smoke='pass';
  }catch(e){document.documentElement.dataset.smoke='fail';document.documentElement.dataset.smokeError=String(e);document.body.append(String(e));}
@@ -123,8 +155,12 @@ else document.addEventListener('phivoice-ready',runSmoke,{once:true});
 </script>`;
 const anchor='const store=createProfileStore(()=>globalThis.localStorage);';
 if(html.split(anchor).length!==2)throw new Error('Missing profile storage injection seam');
-const scanAnchor='schedule:(fn,ms)=>setTimeout(fn,ms),\n    cancel:id=>clearTimeout(id),';
+const scanAnchor='schedule:(fn,ms)=>setTimeout(fn,ms),\n    cancel:id=>clearTimeout(id),\n    onStop:';
 if(html.split(scanAnchor).length!==2)throw new Error('Missing scan scheduler injection seam');
-const instrumented=html.replace(anchor,'const store=createProfileStore(()=>testProfileStorage);')
-  .replace(scanAnchor,'schedule:scanTestSchedule, cancel:scanTestCancel,');
+const dwellAnchor='schedule:(fn,ms)=>setTimeout(fn,ms),\n    cancel:id=>clearTimeout(id),\n  });';
+const hitAnchor='const dwellHit=(x,y)=>document.elementFromPoint(x,y);';
+if(html.split(dwellAnchor).length!==2||html.split(hitAnchor).length!==2)throw new Error('Missing dwell injection seam');
+const instrumented=html.replace(dwellAnchor,'schedule:dwellTestSchedule, cancel:dwellTestCancel,\n  });')
+  .replace(hitAnchor,'const dwellHit=(x,y)=>dwellTestHit;').replace(anchor,'const store=createProfileStore(()=>testProfileStorage);')
+  .replace(scanAnchor,'schedule:scanTestSchedule, cancel:scanTestCancel,\n    onStop:');
 await writeFile(new URL('../dist/smoke.html',import.meta.url),instrumented.replace('<script>',()=>mock+'<script>').replace('</body>',()=>harness+'</body>'));
