@@ -2,10 +2,12 @@
 //! Export names are unique within this standalone module.
 use phivoice::{Composer, CORE_PHRASES, MAX_MESSAGE_BYTES};
 use std::cell::RefCell;
+use phivoice::languages::{board, BOARDS};
 
 #[derive(Default)]
 struct State {
     composer: Composer,
+    language: usize,
     input: Vec<u8>,
     invalid: bool,
     output: Vec<u8>,
@@ -63,14 +65,43 @@ pub extern "C" fn append_custom_phrase() -> u32 {
     })
 }
 #[no_mangle]
+pub extern "C" fn language_count() -> u32 { BOARDS.len() as u32 }
+#[no_mangle]
+pub extern "C" fn select_language(index: u32) -> u32 {
+    if board(index as usize).is_none() { return 0; }
+    STATE.with(|s| s.borrow_mut().language = index as usize);
+    1
+}
+#[no_mangle]
+pub extern "C" fn language_rtl(index: u32) -> u32 {
+    board(index as usize).map(|b| b.rtl as u32).unwrap_or(0)
+}
+#[no_mangle]
+pub extern "C" fn read_language_tag(index: u32) -> u32 {
+    STATE.with(|s| {
+        let mut s=s.borrow_mut();
+        s.output=board(index as usize).map(|b| b.tag.as_bytes().to_vec()).unwrap_or_default();
+        s.output.len() as u32
+    })
+}
+#[no_mangle]
+pub extern "C" fn read_language_name(index: u32) -> u32 {
+    STATE.with(|s| {
+        let mut s=s.borrow_mut();
+        s.output=board(index as usize).map(|b| b.name.as_bytes().to_vec()).unwrap_or_default();
+        s.output.len() as u32
+    })
+}
+#[no_mangle]
 pub extern "C" fn phrase_count() -> u32 {
     CORE_PHRASES.len() as u32
 }
 #[no_mangle]
 pub extern "C" fn append_phrase(index: u32) -> u32 {
     STATE.with(|s| {
-        CORE_PHRASES.get(index as usize)
-            .map(|p| s.borrow_mut().composer.append_phrase(p).is_ok() as u32)
+        let mut s=s.borrow_mut();
+        board(s.language).and_then(|b| b.phrases.get(index as usize))
+            .map(|p| s.composer.append_phrase(p).is_ok() as u32)
             .unwrap_or(0)
     })
 }
@@ -94,7 +125,7 @@ pub extern "C" fn read_message() -> u32 {
 pub extern "C" fn read_phrase(index: u32) -> u32 {
     STATE.with(|s| {
         let mut s = s.borrow_mut();
-        s.output = CORE_PHRASES.get(index as usize).unwrap_or(&"").as_bytes().to_vec();
+        s.output = board(s.language).and_then(|b| b.phrases.get(index as usize)).unwrap_or(&"").as_bytes().to_vec();
         s.output.len() as u32
     })
 }
