@@ -57,6 +57,10 @@ label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{widt
 <label for="message">Your message</label>
 <textarea id="message" dir="auto" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" aria-describedby="hint"></textarea>
 <p id="hint">Type your own message or choose phrases. Nothing speaks automatically. Select a voice reported as local by your browser, or show your message as text.</p>
+<label for="language">Starter vocabulary language</label>
+<select id="language" aria-describedby="language-hint"></select>
+<p id="language-hint">Experimental translations, not yet reviewed by AAC users. The interface remains in English. Changing boards never translates or clears your message.</p>
+<label><input type="checkbox" id="all-voices"> Show local voices in other languages</label>
 <label for="voice">Local speech voice</label>
 <select id="voice" aria-describedby="voice-hint"><option value="">Choose a local voice</option></select>
 <p id="voice-hint" role="status">Checking device voices…</p>
@@ -112,7 +116,7 @@ label{display:inline-block;margin:.35rem 1rem .35rem 0}input[type=checkbox]{widt
 </details>
 <p id="profile-status" role="status" aria-atomic="true"></p>
 </section>
-<footer>R0.5.1 experimental preview • No account, ads, or app-level network requests. No conversation history storage by the app. Not an emergency alert system or a clinically validated AAC device.</footer>
+<footer>R0.6 experimental preview • No account, ads, or app-level network requests. No conversation history storage by the app. Not an emergency alert system or a clinically validated AAC device.</footer>
 </main>
 <script>
 'use strict';
@@ -134,14 +138,18 @@ async function start() {
   const sync = () => {message.value=read(w.read_message());};
   const speech = createLocalSpeech({synth:globalThis.speechSynthesis, Utterance:globalThis.SpeechSynthesisUtterance, report:status});
   const voiceSelect=el('voice');
+  const languageSelect=el('language');
+  let languageIndex=0, languageTag='en';
+  const primaryLanguage=tag=>String(tag).toLowerCase().split('-')[0];
+  const matchingVoices=()=>speech.voices().filter(v=>el('all-voices').checked||primaryLanguage(v.lang)===languageTag);
   function refreshVoices() {
     const selected=voiceSelect.value;
-    const voices=speech.voices();
+    const voices=matchingVoices();
     voiceSelect.replaceChildren(new Option('Choose a local voice',''));
-    for(const voice of voices) voiceSelect.add(new Option(voice.name+' ('+voice.lang+')',speech.key(voice)));
+    for(const voice of voices) {const option=new Option(voice.name+' ('+voice.lang+')',speech.key(voice));option.lang=voice.lang;voiceSelect.add(option);}
     if(voices.some(v=>speech.key(v)===selected)) voiceSelect.value=selected;
     else if(selected) speech.stop();
-    el('voice-hint').textContent=voices.length ? 'Only voices reported as local are listed. Choose one explicitly.' : 'No local voice available. Text display still works.';
+    el('voice-hint').textContent=voices.length ? 'Choose a local voice explicitly. The board language filters this list, not your message.' : 'No matching local voice. Text display still works; you can show other local voices.';
   }
   globalThis.speechSynthesis?.addEventListener('voiceschanged',refreshVoices);
   voiceSelect.addEventListener('change',()=>{if(speech.stop())status('Voice selection updated.');});
@@ -169,21 +177,29 @@ async function start() {
     if (!accepted) {sync();if(stopped)status('Message unchanged: input limit exceeded.');}
     else if(stopped)status('');
   });
+  function renderLanguageBoard(){
+  el('board').replaceChildren();
+  el('board').lang=languageTag;
   for(let i=0;i<w.phrase_count();i++){
     const button=document.createElement('button');
     button.type='button';
     button.textContent=read(w.read_phrase(i));
+    button.lang=languageTag;button.dir=w.language_rtl(languageIndex)?'rtl':'ltr';
     button.addEventListener('click',()=>{
       if(w.append_phrase(i)){sync();if(stop())status('Phrase added.');}
       else status('Message unchanged: input limit exceeded.');
     });
     el('board').append(button);
   }
+  }
   el('show').addEventListener('click',()=>{const text=read(w.read_message());if(text.trim()){stop();display(text);}else if(stop())status('Enter a message first.');});
   el('speak').addEventListener('click',()=>{
     const text=read(w.speech_snapshot());
     if(!stop())return;
-    if(display(text))speech.speak(text,voiceSelect.value);
+    if(display(text)){
+      if(matchingVoices().some(v=>speech.key(v)===voiceSelect.value))speech.speak(text,voiceSelect.value);
+      else status('Choose an available local voice. Your message remains available as text.');
+    }
   });
   el('stop').addEventListener('click',()=>{if(stop()){status('Stopped.');el('show').focus();}});
   el('undo').addEventListener('click',()=>{
@@ -390,6 +406,26 @@ async function start() {
   window.addEventListener('blur',disableDwell);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)disableDwell();});
   window.addEventListener('pagehide',()=>{scanner.stop();disableDwell();speech.stop();});
+  for(let i=0;i<w.language_count();i++){
+    const tag=read(w.read_language_tag(i));
+    const option=new Option(read(w.read_language_name(i)),String(i));option.lang=tag;option.dir=w.language_rtl(i)?'rtl':'ltr';languageSelect.add(option);
+  }
+  languageSelect.value='0';
+  languageSelect.addEventListener('change',()=>{
+    const next=Number(languageSelect.value);
+    if(languageSelect.value===''||!Number.isInteger(next)||!w.select_language(next)){languageSelect.value=String(languageIndex);return;}
+    scanner.stop();disableDwell();
+    const stopped=stop();
+    languageIndex=next;languageTag=read(w.read_language_tag(next));
+    voiceSelect.value='';el('all-voices').checked=false;
+    renderLanguageBoard();refreshVoices();
+    if(stopped)status('Board changed. Your message is unchanged. Select a local voice for speech.');
+  });
+  el('all-voices').addEventListener('change',()=>{
+    const stopped=stop();voiceSelect.value='';refreshVoices();
+    if(stopped)status('Voice filter changed. Choose a local voice explicitly.');
+  });
+  renderLanguageBoard();
   renderProfile();
   sync();
   el('boot').hidden=true;

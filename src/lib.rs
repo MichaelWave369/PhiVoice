@@ -3,6 +3,8 @@
 
 use std::collections::VecDeque;
 
+pub mod languages;
+
 pub const MAX_MESSAGE_BYTES: usize = 8192;
 pub const MAX_UNDO: usize = 32;
 

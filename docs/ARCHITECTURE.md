@@ -12,3 +12,5 @@ R0.2 adds a separate dependency-free WASM adapter and a standalone HTML packagin
 R0.3 adds a browser speech adapter outside Rust. It requires an explicitly selected voice whose localService flag is true, revalidates at each Speak action, cancels its active request on edit/stop/voice removal, and never retries with a remote or default voice. This is reliance on browser/OS declarations, not independent verification of speech-service locality. See [SPEECH.md](SPEECH.md).
 
 R0.4 adds a browser profile adapter for user-curated vocabulary and display preferences, not conversations. Custom phrases use a bounded UTF-8 bridge to the Rust composer. Schema validation and explicit browser persistence live at the UI boundary. See [PROFILE.md](PROFILE.md).
+
+R0.6 adds a Rust-owned language catalog with stable semantic slot ordering, selected-board state in the WASM adapter, and a language-filtered browser voice picker. Personal profiles are unchanged. See [LANGUAGES.md](LANGUAGES.md).
