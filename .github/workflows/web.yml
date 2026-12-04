@@ -27,6 +27,8 @@ jobs:
         run: node tests/profile.mjs
       - name: Switch scan contract tests
         run: node tests/scan.mjs
+      - name: Dwell contract tests
+        run: node tests/dwell.mjs
       - name: Package standalone file
         run: node scripts/build-web.mjs
       - name: Headless local-file browser smoke
